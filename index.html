@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#4f46e5">
+    <title>Carnet d'Observation | Management Régénératif</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Carnet%20d'Observation%22%2C%22short_name%22%3A%22Carnet%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%234f46e5%22%2C%22theme_color%22%3A%22%234f46e5%22%7D">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📓</text></svg>">
+    
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .slide-up { animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        textarea { font-size: 16px !important; } /* Prevent zoom on iOS */
+        .tag-fait { background-color: #dbeafe; color: #1d4ed8; }
+        .tag-interpretation { background-color: #ffedd5; color: #c2410c; }
+        .tag-question { background-color: #f3e8ff; color: #7c3aed; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        input[type="time"] { font-size: 16px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback, useRef } = React;
+
+        // ========== STRUCTURE DES 14 JOURS ==========
+        const structureJours = [
+            // SEMAINE 1 : OBSERVER
+            { jour: 1, semaine: 1, phase: 'OBSERVER', theme: 'Personnes', icon: '👥', composante: 'personnes',
+              consigne: "Listez toutes les personnes de votre écosystème. Notez nom/rôle, fréquence d'interaction, type de relation.",
+              questions: [
+                "Combien de personnes composent votre écosystème direct ?",
+                "Qui sont les 5 personnes avec qui vous interagissez le plus ?",
+                "Qui sont les personnes « invisibles » mais essentielles ?",
+                "Qui manque dans votre écosystème ?",
+                "Quelle est la diversité de votre écosystème ?"
+              ]
+            },
+            { jour: 2, semaine: 1, phase: 'OBSERVER', theme: 'Relations', icon: '🤝', composante: 'relations',
+              consigne: "Observez les interactions : qui parle à qui, comment, avec quelle énergie ?",
+              questions: [
+                "Quelles alliances existent (duos, trios qui fonctionnent bien) ?",
+                "Quelles tensions observez-vous (évitements, conflits latents) ?",
+                "Comment circule l'information (officielle vs officieuse) ?",
+                "Où sont les « nœuds » relationnels (personnes incontournables) ?",
+                "Quelles relations vous épuisent vs vous ressourcent ?"
+              ]
+            },
+            { jour: 3, semaine: 1, phase: 'OBSERVER', theme: 'Processus', icon: '⚙️', composante: 'processus',
+              consigne: "Identifiez ce qui fluidifie et ce qui bloque le travail au quotidien.",
+              questions: [
+                "Quels processus semblent FLUIDES (fonctionnent bien) ?",
+                "Quels processus semblent BLOQUANTS (frustration, retards) ?",
+                "Quels rituels donnent de l'ÉNERGIE (réunions appréciées) ?",
+                "Quels rituels ÉPUISENT (« réunions zombies ») ?",
+                "Y a-t-il des rituels « fantômes » (sans raison connue) ?"
+              ]
+            },
+            { jour: 4, semaine: 1, phase: 'OBSERVER', theme: 'Ressources', icon: '💎', composante: 'ressources',
+              consigne: "Cartographiez les ressources immatérielles : savoirs tacites, réseaux informels, mémoire collective.",
+              questions: [
+                "Quels savoirs tacites existent (non documentés mais essentiels) ?",
+                "Quel capital relationnel avez-vous accumulé ?",
+                "Quels réseaux informels facilitent votre travail ?",
+                "Quelle est la mémoire collective de votre environnement ?",
+                "Quelles ressources sont sous-exploitées ou à risque ?"
+              ]
+            },
+            { jour: 5, semaine: 1, phase: 'OBSERVER', theme: 'Espaces & Outils', icon: '🏢', composante: 'espaces',
+              consigne: "Observez les lieux de travail et les outils que vous utilisez.",
+              questions: [
+                "Quels lieux favorisent la collaboration ? Lesquels isolent ?",
+                "Où se passent les vraies conversations et décisions informelles ?",
+                "Comment le télétravail a-t-il transformé les dynamiques ?",
+                "Quels outils facilitent vraiment votre travail ?",
+                "Quels outils créent de la frustration ?"
+              ]
+            },
+            { jour: 6, semaine: 1, phase: 'OBSERVER', theme: 'Rythmes & Culture', icon: '⏰', composante: 'rythmes',
+              consigne: "Observez les temporalités et les valeurs vécues.",
+              questions: [
+                "Quels sont vos pics et creux d'activité ?",
+                "Quelle est la part d'urgences vs travail planifié ?",
+                "Quelles sont les valeurs affichées vs les valeurs vécues ?",
+                "Quels sont les non-dits, les sujets tabous ?",
+                "Comment sont traités les échecs ? Les succès ?"
+              ]
+            },
+            { jour: 7, semaine: 1, phase: 'SYNTHÈSE S1', theme: 'Carte des 8 composantes', icon: '🗺️', composante: 'synthese',
+              consigne: "Consolidez vos observations. Créez votre première cartographie.",
+              questions: [
+                "Quels sont les 3 points forts de votre écosystème ?",
+                "Quels sont les 3 points faibles ?",
+                "Quels patterns récurrents observez-vous ?",
+                "Quels liens entre les composantes ?",
+                "Quelles sont vos 3 découvertes majeures ?"
+              ]
+            },
+            // SEMAINE 2 : DIAGNOSTIQUER
+            { jour: 8, semaine: 2, phase: 'DIAGNOSTIQUER', theme: 'Sources d\'énergie', icon: '⚡', composante: 'energie',
+              consigne: "Identifiez ce qui vous DONNE de l'énergie au travail.",
+              questions: [
+                "Quelles personnes vous ressourcent ?",
+                "Quelles tâches vous donnent de l'énergie ?",
+                "Quels moments de la journée sont énergisants ?",
+                "Quels espaces vous rechargent ?",
+                "Quels rituels vous font du bien ?"
+              ]
+            },
+            { jour: 9, semaine: 2, phase: 'DIAGNOSTIQUER', theme: 'Fuites d\'énergie', icon: '🔋', composante: 'energie',
+              consigne: "Identifiez ce qui vous PREND de l'énergie au travail.",
+              questions: [
+                "Quelles personnes vous épuisent ?",
+                "Quelles tâches vous vident ?",
+                "Quels moments sont épuisants ?",
+                "Quels espaces vous fatiguent ?",
+                "Quels rituels vous pèsent ?"
+              ]
+            },
+            { jour: 10, semaine: 2, phase: 'DIAGNOSTIQUER', theme: 'Balance énergétique', icon: '⚖️', composante: 'energie',
+              consigne: "Pesez votre balance énergétique globale.",
+              questions: [
+                "Votre balance penche-t-elle vers sources ou fuites ?",
+                "Quelle est votre source principale ?",
+                "Quelle est votre fuite principale ?",
+                "Que pouvez-vous amplifier facilement ?",
+                "Que pouvez-vous réduire rapidement ?"
+              ]
+            },
+            { jour: 11, semaine: 2, phase: 'DIAGNOSTIQUER', theme: 'Positionnement (1/3)', icon: '🎯', composante: 'positionnement',
+              consigne: "Évaluez votre style managérial : extractif, durable ou régénératif ?",
+              questions: [
+                "Comment traitez-vous les ressources humaines ?",
+                "Comment gérez-vous l'urgence vs le long terme ?",
+                "Comment favorisez-vous l'apprentissage ?",
+                "Comment partagez-vous la prise de décision ?",
+                "Comment célébrez-vous les réussites ?"
+              ]
+            },
+            { jour: 12, semaine: 2, phase: 'DIAGNOSTIQUER', theme: 'Positionnement (2/3)', icon: '🎯', composante: 'positionnement',
+              consigne: "Approfondissez l'analyse de vos pratiques managériales.",
+              questions: [
+                "Comment gérez-vous les erreurs et échecs ?",
+                "Comment développez-vous les talents ?",
+                "Comment favorisez-vous l'autonomie ?",
+                "Comment construisez-vous la confiance ?",
+                "Comment prenez-vous soin du collectif ?"
+              ]
+            },
+            { jour: 13, semaine: 2, phase: 'DIAGNOSTIQUER', theme: 'Positionnement (3/3)', icon: '🎯', composante: 'positionnement',
+              consigne: "Identifiez votre zone de progression prioritaire.",
+              questions: [
+                "Sur l'échelle Extractif → Régénératif, où vous situez-vous ?",
+                "Quel aspect souhaitez-vous transformer en priorité ?",
+                "Quels freins identifiez-vous ?",
+                "Quels leviers pouvez-vous activer ?",
+                "Quel serait le premier signe de progrès ?"
+              ]
+            },
+            { jour: 14, semaine: 2, phase: 'SYNTHÈSE FINALE', theme: 'Diagnostic complet', icon: '📊', composante: 'final',
+              consigne: "Consolidez votre diagnostic et définissez vos priorités de transformation.",
+              questions: [
+                "Résumez votre diagnostic en 3 phrases.",
+                "Quelle est votre priorité N°1 de transformation ?",
+                "Quelle action allez-vous lancer dès demain ?",
+                "Qui pouvez-vous impliquer dans cette transformation ?",
+                "Comment saurez-vous que vous avez progressé ?"
+              ]
+            }
+        ];
+
+        // ========== COMPOSANTES ET COULEURS ==========
+        const composantesCouleurs = {
+            personnes: '#3b82f6',
+            relations: '#8b5cf6',
+            processus: '#f59e0b',
+            ressources: '#10b981',
+            espaces: '#ec4899',
+            rythmes: '#ef4444',
+            culture: '#0d9488',
+            outils: '#6366f1',
+            energie: '#f97316',
+            positionnement: '#06b6d4',
+            synthese: '#4f46e5',
+            final: '#059669'
+        };
+
+        // ========== COMPOSANT PRINCIPAL ==========
+        const CarnetObservation = () => {
+            const [ecran, setEcran] = useState('accueil'); // accueil, jour, historique, synthese, parametres
+            const [jourActif, setJourActif] = useState(null);
+            const [donnees, setDonnees] = useState({});
+            const [rappelHeure, setRappelHeure] = useState('09:00');
+            const [rappelActif, setRappelActif] = useState(false);
+            const [showTagHelper, setShowTagHelper] = useState(false);
+            const [activeQuestionIndex, setActiveQuestionIndex] = useState(null);
+            const textareaRefs = useRef({});
+
+            // Charger les données au démarrage
+            useEffect(() => {
+                const saved = localStorage.getItem('carnet-observation-mr');
+                if (saved) {
+                    setDonnees(JSON.parse(saved));
+                }
+                const rappel = localStorage.getItem('carnet-rappel');
+                if (rappel) {
+                    const r = JSON.parse(rappel);
+                    setRappelHeure(r.heure);
+                    setRappelActif(r.actif);
+                }
+            }, []);
+
+            // Sauvegarder les données
+            useEffect(() => {
+                if (Object.keys(donnees).length > 0) {
+                    localStorage.setItem('carnet-observation-mr', JSON.stringify(donnees));
+                }
+            }, [donnees]);
+
+            // Calculer la progression
+            const progression = useMemo(() => {
+                let joursCompletes = 0;
+                structureJours.forEach(j => {
+                    const jourData = donnees[`jour_${j.jour}`];
+                    if (jourData && jourData.observations && jourData.observations.some(o => o && o.trim())) {
+                        joursCompletes++;
+                    }
+                });
+                return { completes: joursCompletes, total: 14, percent: Math.round((joursCompletes / 14) * 100) };
+            }, [donnees]);
+
+            // Sauvegarder une observation
+            const sauvegarderObservation = (jour, index, valeur) => {
+                setDonnees(prev => {
+                    const jourKey = `jour_${jour}`;
+                    const jourData = prev[jourKey] || { observations: [], surprise: '', score: 0, timestamp: null };
+                    const newObservations = [...(jourData.observations || [])];
+                    newObservations[index] = valeur;
+                    return {
+                        ...prev,
+                        [jourKey]: {
+                            ...jourData,
+                            observations: newObservations,
+                            timestamp: new Date().toISOString()
+                        }
+                    };
+                });
+            };
+
+            // Sauvegarder la surprise du jour
+            const sauvegarderSurprise = (jour, valeur) => {
+                setDonnees(prev => {
+                    const jourKey = `jour_${jour}`;
+                    const jourData = prev[jourKey] || { observations: [], surprise: '', score: 0 };
+                    return {
+                        ...prev,
+                        [jourKey]: { ...jourData, surprise: valeur, timestamp: new Date().toISOString() }
+                    };
+                });
+            };
+
+            // Sauvegarder le score de la composante
+            const sauvegarderScore = (jour, score) => {
+                setDonnees(prev => {
+                    const jourKey = `jour_${jour}`;
+                    const jourData = prev[jourKey] || { observations: [], surprise: '', score: 0 };
+                    return {
+                        ...prev,
+                        [jourKey]: { ...jourData, score }
+                    };
+                });
+            };
+
+            // Insérer un tag
+            const insererTag = (type, jour, index) => {
+                const textarea = textareaRefs.current[`${jour}_${index}`];
+                if (!textarea) return;
+                
+                const start = textarea.selectionStart;
+                const end = textarea.selectionEnd;
+                const text = donnees[`jour_${jour}`]?.observations?.[index] || '';
+                const prefix = type === 'fait' ? '[FAIT] ' : type === 'interpretation' ? '[INTERPRÉTATION] ' : '[QUESTION] ';
+                
+                const newText = text.substring(0, start) + prefix + text.substring(end);
+                sauvegarderObservation(jour, index, newText);
+                setShowTagHelper(false);
+            };
+
+            // Demander permission notifications
+            const activerRappels = async () => {
+                if ('Notification' in window) {
+                    const permission = await Notification.requestPermission();
+                    if (permission === 'granted') {
+                        setRappelActif(true);
+                        localStorage.setItem('carnet-rappel', JSON.stringify({ heure: rappelHeure, actif: true }));
+                        new Notification('📓 Rappels activés !', { body: `Vous serez notifié chaque jour à ${rappelHeure}` });
+                    }
+                }
+            };
+
+            // Reconnaissance vocale
+            const demarrerVocal = (jour, index) => {
+                if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    const recognition = new SpeechRecognition();
+                    recognition.lang = 'fr-FR';
+                    recognition.continuous = false;
+                    recognition.interimResults = false;
+                    
+                    recognition.onresult = (event) => {
+                        const transcript = event.results[0][0].transcript;
+                        const currentText = donnees[`jour_${jour}`]?.observations?.[index] || '';
+                        sauvegarderObservation(jour, index, currentText + (currentText ? ' ' : '') + transcript);
+                    };
+                    
+                    recognition.start();
+                } else {
+                    alert('La reconnaissance vocale n\'est pas supportée par votre navigateur.');
+                }
+            };
+
+            // Export du carnet complet
+            const exporterCarnet = () => {
+                let texte = "═══════════════════════════════════════════════════════════════════════════\n";
+                texte += "                    CARNET D'OBSERVATION COMPLET\n";
+                texte += "                    MANAGEMENT RÉGÉNÉRATIF - FR01-IND\n";
+                texte += "═══════════════════════════════════════════════════════════════════════════\n\n";
+                texte += `Exporté le : ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}\n`;
+                texte += `Progression : ${progression.completes}/${progression.total} jours (${progression.percent}%)\n\n`;
+
+                structureJours.forEach(j => {
+                    const jourData = donnees[`jour_${j.jour}`];
+                    const hasData = jourData && (jourData.observations?.some(o => o) || jourData.surprise);
+                    
+                    texte += "───────────────────────────────────────────────────────────────────────────\n";
+                    texte += `JOUR ${j.jour} | SEMAINE ${j.semaine} | ${j.phase}\n`;
+                    texte += `${j.icon} ${j.theme}\n`;
+                    texte += "───────────────────────────────────────────────────────────────────────────\n\n";
+                    
+                    if (jourData?.timestamp) {
+                        texte += `📅 Complété le : ${new Date(jourData.timestamp).toLocaleDateString('fr-FR')}\n`;
+                    }
+                    if (jourData?.score) {
+                        texte += `⭐ Score composante : ${jourData.score}/5\n`;
+                    }
+                    texte += "\n";
+
+                    texte += `CONSIGNE : ${j.consigne}\n\n`;
+
+                    j.questions.forEach((q, idx) => {
+                        texte += `Q${idx + 1}. ${q}\n`;
+                        const reponse = jourData?.observations?.[idx];
+                        if (reponse) {
+                            texte += `   → ${reponse}\n`;
+                        } else {
+                            texte += `   → (non renseigné)\n`;
+                        }
+                        texte += "\n";
+                    });
+
+                    if (jourData?.surprise) {
+                        texte += `🎁 SURPRISE DU JOUR :\n   ${jourData.surprise}\n\n`;
+                    }
+
+                    texte += "\n";
+                });
+
+                // Synthèse des surprises
+                texte += "═══════════════════════════════════════════════════════════════════════════\n";
+                texte += "                         SYNTHÈSE DES SURPRISES\n";
+                texte += "═══════════════════════════════════════════════════════════════════════════\n\n";
+                
+                structureJours.forEach(j => {
+                    const jourData = donnees[`jour_${j.jour}`];
+                    if (jourData?.surprise) {
+                        texte += `Jour ${j.jour} (${j.theme}) : ${jourData.surprise}\n\n`;
+                    }
+                });
+
+                // Scores par composante
+                texte += "═══════════════════════════════════════════════════════════════════════════\n";
+                texte += "                         SCORES PAR JOUR\n";
+                texte += "═══════════════════════════════════════════════════════════════════════════\n\n";
+                
+                structureJours.forEach(j => {
+                    const jourData = donnees[`jour_${j.jour}`];
+                    if (jourData?.score) {
+                        texte += `Jour ${j.jour} - ${j.theme}: ${jourData.score}/5\n`;
+                    }
+                });
+
+                texte += "\n═══════════════════════════════════════════════════════════════════════════\n";
+                texte += "                 © Management Régénératif - Benjamin Chaminade\n";
+                texte += "                         benjaminchaminade.com\n";
+                texte += "═══════════════════════════════════════════════════════════════════════════\n";
+
+                const blob = new Blob([texte], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `carnet-observation-${new Date().toISOString().split('T')[0]}.txt`;
+                a.click();
+            };
+
+            // ========== ÉCRAN ACCUEIL ==========
+            const EcranAccueil = () => {
+                const jourEnCours = progression.completes + 1;
+                const jourActuel = structureJours.find(j => j.jour === Math.min(jourEnCours, 14));
+
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 pb-20">
+                        {/* Header */}
+                        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-6 rounded-b-3xl shadow-lg">
+                            <div className="flex items-center justify-between mb-4">
+                                <div>
+                                    <h1 className="text-2xl font-bold">📓 Carnet d'Observation</h1>
+                                    <p className="text-indigo-200 text-sm">Management Régénératif • FR01-IND</p>
+                                </div>
+                                <button 
+                                    onClick={() => setEcran('parametres')}
+                                    className="p-2 bg-white/20 rounded-xl"
+                                >
+                                    ⚙️
+                                </button>
+                            </div>
+                            
+                            {/* Barre de progression */}
+                            <div className="bg-white/20 rounded-full h-3 mb-2">
+                                <div 
+                                    className="bg-white rounded-full h-3 transition-all duration-500"
+                                    style={{ width: `${progression.percent}%` }}
+                                />
+                            </div>
+                            <div className="flex justify-between text-sm text-indigo-200">
+                                <span>{progression.completes} jours complétés</span>
+                                <span>{progression.percent}%</span>
+                            </div>
+                        </div>
+
+                        <div className="p-4">
+                            {/* Carte du jour */}
+                            {jourActuel && jourEnCours <= 14 && (
+                                <div 
+                                    onClick={() => { setJourActif(jourActuel); setEcran('jour'); }}
+                                    className="bg-white rounded-2xl shadow-lg p-5 mb-4 cursor-pointer hover:shadow-xl transition-shadow border-l-4"
+                                    style={{ borderColor: composantesCouleurs[jourActuel.composante] }}
+                                >
+                                    <div className="flex items-center justify-between mb-3">
+                                        <span className="text-xs font-medium px-2 py-1 rounded-full bg-indigo-100 text-indigo-700">
+                                            📅 AUJOURD'HUI
+                                        </span>
+                                        <span className="text-xs text-gray-400">
+                                            Semaine {jourActuel.semaine} • {jourActuel.phase}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <span className="text-4xl">{jourActuel.icon}</span>
+                                        <div>
+                                            <h2 className="font-bold text-gray-800 text-lg">Jour {jourActuel.jour} : {jourActuel.theme}</h2>
+                                            <p className="text-gray-500 text-sm line-clamp-2">{jourActuel.consigne}</p>
+                                        </div>
+                                    </div>
+                                    <button className="mt-4 w-full py-3 bg-gradient-to-r from-indigo-500 to-purple-500 text-white rounded-xl font-semibold">
+                                        Commencer l'observation →
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Semaines */}
+                            <div className="space-y-4">
+                                {/* Semaine 1 */}
+                                <div className="bg-white rounded-2xl shadow-lg p-4">
+                                    <h3 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
+                                        <span className="w-8 h-8 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-sm font-bold">1</span>
+                                        Semaine 1 : OBSERVER
+                                    </h3>
+                                    <div className="grid grid-cols-7 gap-2">
+                                        {structureJours.filter(j => j.semaine === 1).map(j => {
+                                            const jourData = donnees[`jour_${j.jour}`];
+                                            const isComplete = jourData?.observations?.some(o => o);
+                                            return (
+                                                <button
+                                                    key={j.jour}
+                                                    onClick={() => { setJourActif(j); setEcran('jour'); }}
+                                                    className={`aspect-square rounded-xl flex flex-col items-center justify-center text-xs transition-all ${
+                                                        isComplete 
+                                                            ? 'bg-green-100 text-green-700' 
+                                                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                                    }`}
+                                                >
+                                                    <span className="text-lg">{j.icon}</span>
+                                                    <span className="font-medium">J{j.jour}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* Semaine 2 */}
+                                <div className="bg-white rounded-2xl shadow-lg p-4">
+                                    <h3 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
+                                        <span className="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center text-sm font-bold">2</span>
+                                        Semaine 2 : DIAGNOSTIQUER
+                                    </h3>
+                                    <div className="grid grid-cols-7 gap-2">
+                                        {structureJours.filter(j => j.semaine === 2).map(j => {
+                                            const jourData = donnees[`jour_${j.jour}`];
+                                            const isComplete = jourData?.observations?.some(o => o);
+                                            return (
+                                                <button
+                                                    key={j.jour}
+                                                    onClick={() => { setJourActif(j); setEcran('jour'); }}
+                                                    className={`aspect-square rounded-xl flex flex-col items-center justify-center text-xs transition-all ${
+                                                        isComplete 
+                                                            ? 'bg-green-100 text-green-700' 
+                                                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                                    }`}
+                                                >
+                                                    <span className="text-lg">{j.icon}</span>
+                                                    <span className="font-medium">J{j.jour}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Actions rapides */}
+                            <div className="grid grid-cols-2 gap-3 mt-4">
+                                <button 
+                                    onClick={() => setEcran('synthese')}
+                                    className="bg-white rounded-xl p-4 shadow text-left hover:shadow-md transition-shadow"
+                                >
+                                    <span className="text-2xl">📊</span>
+                                    <p className="font-medium text-gray-800 mt-1">Synthèse</p>
+                                    <p className="text-xs text-gray-500">Voir mes progrès</p>
+                                </button>
+                                <button 
+                                    onClick={exporterCarnet}
+                                    className="bg-white rounded-xl p-4 shadow text-left hover:shadow-md transition-shadow"
+                                >
+                                    <span className="text-2xl">📥</span>
+                                    <p className="font-medium text-gray-800 mt-1">Exporter</p>
+                                    <p className="text-xs text-gray-500">Télécharger le carnet</p>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // ========== ÉCRAN JOUR ==========
+            const EcranJour = () => {
+                if (!jourActif) return null;
+                
+                const jourData = donnees[`jour_${jourActif.jour}`] || { observations: [], surprise: '', score: 0 };
+                const couleur = composantesCouleurs[jourActif.composante];
+
+                return (
+                    <div className="min-h-screen bg-gray-50 pb-24">
+                        {/* Header */}
+                        <div 
+                            className="p-4 text-white sticky top-0 z-10"
+                            style={{ background: `linear-gradient(135deg, ${couleur}, ${couleur}cc)` }}
+                        >
+                            <div className="flex items-center gap-3 mb-3">
+                                <button 
+                                    onClick={() => setEcran('accueil')}
+                                    className="p-2 bg-white/20 rounded-xl"
+                                >
+                                    ←
+                                </button>
+                                <div className="flex-1">
+                                    <p className="text-white/80 text-xs">Semaine {jourActif.semaine} • {jourActif.phase}</p>
+                                    <h1 className="font-bold text-lg">Jour {jourActif.jour} : {jourActif.theme}</h1>
+                                </div>
+                                <span className="text-4xl">{jourActif.icon}</span>
+                            </div>
+                            <p className="text-white/90 text-sm bg-white/10 rounded-xl p-3">
+                                💡 {jourActif.consigne}
+                            </p>
+                        </div>
+
+                        <div className="p-4 space-y-4 fade-in">
+                            {/* Aide tags */}
+                            <div className="bg-white rounded-xl p-3 shadow-sm">
+                                <p className="text-xs text-gray-500 mb-2 font-medium">📝 Distinguez vos observations :</p>
+                                <div className="flex flex-wrap gap-2">
+                                    <span className="tag-fait text-xs px-2 py-1 rounded-full">[FAIT] Observable</span>
+                                    <span className="tag-interpretation text-xs px-2 py-1 rounded-full">[INTERPRÉTATION] Hypothèse</span>
+                                    <span className="tag-question text-xs px-2 py-1 rounded-full">[QUESTION] À creuser</span>
+                                </div>
+                            </div>
+
+                            {/* Questions */}
+                            {jourActif.questions.map((question, idx) => (
+                                <div key={idx} className="bg-white rounded-xl p-4 shadow-sm">
+                                    <div className="flex items-start gap-2 mb-3">
+                                        <span 
+                                            className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white"
+                                            style={{ backgroundColor: couleur }}
+                                        >
+                                            {idx + 1}
+                                        </span>
+                                        <p className="text-gray-800 font-medium text-sm">{question}</p>
+                                    </div>
+                                    
+                                    <div className="relative">
+                                        <textarea
+                                            ref={el => textareaRefs.current[`${jourActif.jour}_${idx}`] = el}
+                                            value={jourData.observations?.[idx] || ''}
+                                            onChange={(e) => sauvegarderObservation(jourActif.jour, idx, e.target.value)}
+                                            onFocus={() => setActiveQuestionIndex(idx)}
+                                            placeholder="Notez vos observations..."
+                                            className="w-full p-3 border border-gray-200 rounded-xl text-sm resize-none focus:ring-2 focus:border-transparent min-h-[100px]"
+                                            style={{ '--tw-ring-color': couleur }}
+                                        />
+                                        
+                                        {/* Boutons d'action */}
+                                        <div className="flex gap-2 mt-2">
+                                            <button
+                                                onClick={() => insererTag('fait', jourActif.jour, idx)}
+                                                className="tag-fait text-xs px-2 py-1 rounded-full hover:opacity-80"
+                                            >
+                                                + Fait
+                                            </button>
+                                            <button
+                                                onClick={() => insererTag('interpretation', jourActif.jour, idx)}
+                                                className="tag-interpretation text-xs px-2 py-1 rounded-full hover:opacity-80"
+                                            >
+                                                + Interprétation
+                                            </button>
+                                            <button
+                                                onClick={() => insererTag('question', jourActif.jour, idx)}
+                                                className="tag-question text-xs px-2 py-1 rounded-full hover:opacity-80"
+                                            >
+                                                + Question
+                                            </button>
+                                            <button
+                                                onClick={() => demarrerVocal(jourActif.jour, idx)}
+                                                className="ml-auto text-gray-400 hover:text-gray-600 p-1"
+                                                title="Saisie vocale"
+                                            >
+                                                🎤
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+
+                            {/* Surprise du jour */}
+                            <div className="bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl p-4 border border-amber-200">
+                                <h3 className="font-bold text-amber-800 mb-2 flex items-center gap-2">
+                                    🎁 Surprise du jour
+                                </h3>
+                                <p className="text-xs text-amber-700 mb-3">
+                                    Qu'avez-vous découvert que vous n'aviez jamais remarqué avant ?
+                                </p>
+                                <textarea
+                                    value={jourData.surprise || ''}
+                                    onChange={(e) => sauvegarderSurprise(jourActif.jour, e.target.value)}
+                                    placeholder="Ma découverte du jour..."
+                                    className="w-full p-3 border border-amber-200 rounded-xl text-sm resize-none focus:ring-2 focus:ring-amber-500 focus:border-transparent min-h-[80px] bg-white"
+                                />
+                            </div>
+
+                            {/* Score de la composante */}
+                            <div className="bg-white rounded-xl p-4 shadow-sm">
+                                <h3 className="font-medium text-gray-800 mb-3">
+                                    ⭐ Évaluation de cette composante
+                                </h3>
+                                <div className="flex justify-between gap-2">
+                                    {[1, 2, 3, 4, 5].map(score => (
+                                        <button
+                                            key={score}
+                                            onClick={() => sauvegarderScore(jourActif.jour, score)}
+                                            className={`flex-1 py-3 rounded-xl font-bold text-lg transition-all ${
+                                                jourData.score === score
+                                                    ? 'text-white shadow-lg'
+                                                    : 'bg-gray-100 text-gray-400 hover:bg-gray-200'
+                                            }`}
+                                            style={jourData.score === score ? { backgroundColor: couleur } : {}}
+                                        >
+                                            {score}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="flex justify-between text-xs text-gray-400 mt-2 px-2">
+                                    <span>Critique</span>
+                                    <span>Excellent</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer navigation */}
+                        <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg p-4">
+                            <div className="flex gap-3 max-w-lg mx-auto">
+                                {jourActif.jour > 1 && (
+                                    <button
+                                        onClick={() => setJourActif(structureJours.find(j => j.jour === jourActif.jour - 1))}
+                                        className="px-4 py-3 bg-gray-100 rounded-xl font-medium text-gray-600"
+                                    >
+                                        ← J{jourActif.jour - 1}
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setEcran('accueil')}
+                                    className="flex-1 py-3 rounded-xl font-semibold text-white"
+                                    style={{ backgroundColor: couleur }}
+                                >
+                                    ✓ Terminer
+                                </button>
+                                {jourActif.jour < 14 && (
+                                    <button
+                                        onClick={() => setJourActif(structureJours.find(j => j.jour === jourActif.jour + 1))}
+                                        className="px-4 py-3 bg-gray-100 rounded-xl font-medium text-gray-600"
+                                    >
+                                        J{jourActif.jour + 1} →
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // ========== ÉCRAN SYNTHÈSE ==========
+            const EcranSynthese = () => {
+                // Calculer les scores moyens par semaine
+                const scoresSemaine1 = structureJours
+                    .filter(j => j.semaine === 1)
+                    .map(j => donnees[`jour_${j.jour}`]?.score || 0)
+                    .filter(s => s > 0);
+                
+                const scoresSemaine2 = structureJours
+                    .filter(j => j.semaine === 2)
+                    .map(j => donnees[`jour_${j.jour}`]?.score || 0)
+                    .filter(s => s > 0);
+
+                const moyenneS1 = scoresSemaine1.length > 0 
+                    ? (scoresSemaine1.reduce((a, b) => a + b, 0) / scoresSemaine1.length).toFixed(1)
+                    : '-';
+                const moyenneS2 = scoresSemaine2.length > 0 
+                    ? (scoresSemaine2.reduce((a, b) => a + b, 0) / scoresSemaine2.length).toFixed(1)
+                    : '-';
+
+                // Collecter toutes les surprises
+                const surprises = structureJours
+                    .map(j => ({ jour: j.jour, theme: j.theme, surprise: donnees[`jour_${j.jour}`]?.surprise }))
+                    .filter(s => s.surprise);
+
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 pb-8">
+                        {/* Header */}
+                        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-6 rounded-b-3xl">
+                            <div className="flex items-center gap-3 mb-4">
+                                <button 
+                                    onClick={() => setEcran('accueil')}
+                                    className="p-2 bg-white/20 rounded-xl"
+                                >
+                                    ←
+                                </button>
+                                <h1 className="text-xl font-bold">📊 Synthèse de mon carnet</h1>
+                            </div>
+                        </div>
+
+                        <div className="p-4 space-y-4 -mt-4">
+                            {/* Progression globale */}
+                            <div className="bg-white rounded-2xl shadow-lg p-5">
+                                <h2 className="font-bold text-gray-800 mb-4">🎯 Progression globale</h2>
+                                <div className="flex items-center gap-4">
+                                    <div 
+                                        className="w-24 h-24 rounded-full flex items-center justify-center text-white text-2xl font-bold"
+                                        style={{ 
+                                            background: `conic-gradient(#6366f1 ${progression.percent}%, #e5e7eb ${progression.percent}%)`
+                                        }}
+                                    >
+                                        <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center text-indigo-600">
+                                            {progression.percent}%
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <p className="text-2xl font-bold text-gray-800">{progression.completes}/14</p>
+                                        <p className="text-gray-500">jours complétés</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Scores par semaine */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="bg-white rounded-xl p-4 shadow">
+                                    <p className="text-xs text-gray-500 mb-1">Semaine 1 : Observer</p>
+                                    <p className="text-2xl font-bold text-blue-600">{moyenneS1}<span className="text-sm text-gray-400">/5</span></p>
+                                </div>
+                                <div className="bg-white rounded-xl p-4 shadow">
+                                    <p className="text-xs text-gray-500 mb-1">Semaine 2 : Diagnostiquer</p>
+                                    <p className="text-2xl font-bold text-purple-600">{moyenneS2}<span className="text-sm text-gray-400">/5</span></p>
+                                </div>
+                            </div>
+
+                            {/* Historique des surprises */}
+                            <div className="bg-white rounded-2xl shadow-lg p-5">
+                                <h2 className="font-bold text-gray-800 mb-4">🎁 Mes découvertes</h2>
+                                {surprises.length === 0 ? (
+                                    <p className="text-gray-400 text-center py-4">Aucune surprise enregistrée</p>
+                                ) : (
+                                    <div className="space-y-3 max-h-64 overflow-y-auto">
+                                        {surprises.map((s, i) => (
+                                            <div key={i} className="bg-amber-50 rounded-xl p-3 border-l-4 border-amber-400">
+                                                <p className="text-xs text-amber-600 font-medium mb-1">Jour {s.jour} • {s.theme}</p>
+                                                <p className="text-gray-700 text-sm">{s.surprise}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Scores détaillés */}
+                            <div className="bg-white rounded-2xl shadow-lg p-5">
+                                <h2 className="font-bold text-gray-800 mb-4">📈 Scores par jour</h2>
+                                <div className="space-y-2">
+                                    {structureJours.map(j => {
+                                        const score = donnees[`jour_${j.jour}`]?.score || 0;
+                                        return (
+                                            <div key={j.jour} className="flex items-center gap-3">
+                                                <span className="text-lg">{j.icon}</span>
+                                                <span className="text-sm text-gray-600 flex-1 truncate">J{j.jour}: {j.theme}</span>
+                                                <div className="w-20 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                                    <div 
+                                                        className="h-full rounded-full transition-all"
+                                                        style={{ 
+                                                            width: `${(score / 5) * 100}%`,
+                                                            backgroundColor: composantesCouleurs[j.composante]
+                                                        }}
+                                                    />
+                                                </div>
+                                                <span className="text-sm font-medium w-8 text-right">{score || '-'}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Bouton export */}
+                            <button
+                                onClick={exporterCarnet}
+                                className="w-full py-4 bg-gradient-to-r from-indigo-500 to-purple-500 text-white rounded-xl font-semibold shadow-lg"
+                            >
+                                📥 Exporter mon carnet complet
+                            </button>
+                        </div>
+                    </div>
+                );
+            };
+
+            // ========== ÉCRAN PARAMÈTRES ==========
+            const EcranParametres = () => (
+                <div className="min-h-screen bg-gray-50 pb-8">
+                    <div className="bg-white p-4 shadow-sm sticky top-0">
+                        <div className="flex items-center gap-3">
+                            <button 
+                                onClick={() => setEcran('accueil')}
+                                className="p-2 bg-gray-100 rounded-xl"
+                            >
+                                ←
+                            </button>
+                            <h1 className="text-xl font-bold text-gray-800">⚙️ Paramètres</h1>
+                        </div>
+                    </div>
+
+                    <div className="p-4 space-y-4">
+                        {/* Rappels */}
+                        <div className="bg-white rounded-xl p-4 shadow-sm">
+                            <h3 className="font-bold text-gray-800 mb-3">🔔 Rappels quotidiens</h3>
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="text-gray-600">Activer les rappels</span>
+                                <button
+                                    onClick={activerRappels}
+                                    className={`w-12 h-6 rounded-full transition-colors ${rappelActif ? 'bg-indigo-500' : 'bg-gray-300'}`}
+                                >
+                                    <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${rappelActif ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                                </button>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <span className="text-gray-600">Heure du rappel :</span>
+                                <input
+                                    type="time"
+                                    value={rappelHeure}
+                                    onChange={(e) => {
+                                        setRappelHeure(e.target.value);
+                                        localStorage.setItem('carnet-rappel', JSON.stringify({ heure: e.target.value, actif: rappelActif }));
+                                    }}
+                                    className="px-3 py-2 border rounded-lg"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Données */}
+                        <div className="bg-white rounded-xl p-4 shadow-sm">
+                            <h3 className="font-bold text-gray-800 mb-3">💾 Mes données</h3>
+                            <p className="text-sm text-gray-500 mb-3">
+                                {progression.completes} jours enregistrés • Dernière sauvegarde automatique
+                            </p>
+                            <div className="space-y-2">
+                                <button
+                                    onClick={exporterCarnet}
+                                    className="w-full py-3 bg-indigo-100 text-indigo-700 rounded-xl font-medium"
+                                >
+                                    📥 Exporter mon carnet
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        if (confirm('Voulez-vous vraiment effacer toutes vos données ? Cette action est irréversible.')) {
+                                            setDonnees({});
+                                            localStorage.removeItem('carnet-observation-mr');
+                                        }
+                                    }}
+                                    className="w-full py-3 bg-red-50 text-red-600 rounded-xl font-medium"
+                                >
+                                    🗑️ Effacer toutes mes données
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* À propos */}
+                        <div className="bg-white rounded-xl p-4 shadow-sm">
+                            <h3 className="font-bold text-gray-800 mb-3">ℹ️ À propos</h3>
+                            <p className="text-sm text-gray-600 mb-2">
+                                <strong>Carnet d'Observation Numérique</strong><br/>
+                                Feuille de route FR01-IND • Management Régénératif
+                            </p>
+                            <p className="text-xs text-gray-400">
+                                © Benjamin Chaminade • benjaminchaminade.com
+                            </p>
+                        </div>
+
+                        {/* Installation PWA */}
+                        <div className="bg-gradient-to-r from-indigo-500 to-purple-500 rounded-xl p-4 text-white">
+                            <h3 className="font-bold mb-2">📱 Installer l'application</h3>
+                            <p className="text-sm text-white/80 mb-3">
+                                Ajoutez ce carnet à votre écran d'accueil pour y accéder comme une vraie application.
+                            </p>
+                            <p className="text-xs text-white/60">
+                                Sur iPhone : Safari → Partager → "Sur l'écran d'accueil"<br/>
+                                Sur Android : Menu → "Installer l'application"
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            );
+
+            // Rendu conditionnel
+            if (ecran === 'accueil') return <EcranAccueil />;
+            if (ecran === 'jour') return <EcranJour />;
+            if (ecran === 'synthese') return <EcranSynthese />;
+            if (ecran === 'parametres') return <EcranParametres />;
+        };
+
+        ReactDOM.render(<CarnetObservation />, document.getElementById('root'));
+    </script>
+</body>
+</html>
